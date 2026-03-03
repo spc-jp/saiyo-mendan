@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI採用分析アシスタント | 光製薬株式会社</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {}
+            }
+        }
+    </script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 追加: PDF出力用ライブラリ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: #f1f5f9;
+        }
+        .section-title {
+            border-left: 4px solid #0284c7;
+            padding-left: 0.75rem;
+        }
+        /* スクロールバーのスタイリング */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #0284c7;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col overflow-hidden dark:bg-gray-900 dark:text-gray-200 transition-colors duration-200">
+
+    <!-- 使い方モーダル -->
+    <div id="helpModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full mx-4 p-6 relative dark:bg-gray-800 dark:text-gray-200">
+            <button onclick="closeHelpModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2 dark:text-white dark:border-gray-700">
+                <i class="fa-solid fa-circle-question text-sky-600 mr-2"></i>AI採用分析アシスタントの使い方
+            </h2>
+            
+            <div class="space-y-4 text-sm text-gray-700 dark:text-gray-300">
+                <div>
+                    <h3 class="font-bold text-sky-700 mb-1 dark:text-sky-400">■ 目的</h3>
+                    <p>面接の文字起こしデータから、候補者の「積極性」「誠実さ」「コミュニケーション」「企業理念共感」「専門性」を客観的に評価し、採用担当者の判断をサポートします。</p>
+                </div>
+                
+                <div>
+                    <h3 class="font-bold text-sky-700 mb-1 dark:text-sky-400">■ 使い方</h3>
+                    <ul class="list-disc list-inside space-y-2 ml-1">
+                        <li>左側の入力フォームに、候補者名・所属を入力します。</li>
+                        <li>面接の文字起こしテキスト（Zoomなどのログ）をテキストエリアに貼り付けます。</li>
+                        <li><strong>「AIで分析を実行」</strong>ボタンをクリックします。</li>
+                        <li>AIが解析を行い、右側にレーダーチャートと評価コメントを含むレポートを自動生成します。</li>
+                        <li>結果は右上の「レポートを印刷・PDF化」ボタンから保存・共有できます。</li>
+                    </ul>
+                    <div class="mt-3 bg-gray-50 p-3 rounded border border-gray-200 text-xs text-gray-600 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-400">
+                        <i class="fa-solid fa-lightbulb text-amber-500 mr-1"></i>
+                        <strong>ヒント：</strong>右上の歯車アイコン（設定）から「デモデータの読み込み」を行うと、サンプルのテキストで動作を試すことができます。
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-6 text-center">
+                <button onclick="closeHelpModal()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold py-2 px-6 rounded-lg transition-colors">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ヘッダー -->
+    <header class="bg-white shadow-sm border-b border-gray-200 z-10 shrink-0 dark:bg-gray-800 dark:border-gray-700">
+        <div class="max-w-screen-2xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="bg-sky-600 text-white p-2 rounded-lg">
+                    <i class="fa-solid fa-briefcase-medical text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-gray-800 leading-tight dark:text-white">光製薬株式会社</h1>
+                    <p class="text-xs text-sky-600 font-semibold tracking-wide dark:text-sky-400">AI採用分析アシスタント</p>
+                </div>
+            </div>
+            
+            <!-- 追加：使い方＆設定 -->
+            <div class="flex items-center gap-4">
+                <!-- 使い方ボタン -->
+                <button onclick="openHelpModal()" class="text-gray-500 hover:text-sky-600 font-medium text-sm flex items-center gap-1 transition-colors dark:text-gray-400 dark:hover:text-sky-400">
+                    <i class="fa-solid fa-circle-question"></i> 使い方
+                </button>
+
+                <!-- 設定ドロップダウン -->
+                <div class="relative">
+                    <button onclick="toggleSettingsMenu()" class="text-gray-500 hover:text-sky-600 transition-colors p-2 rounded-full hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-sky-400">
+                        <i class="fa-solid fa-gear text-lg"></i>
+                    </button>
+                    
+                    <!-- ドロップダウンメニュー -->
+                    <div id="settingsMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-50 dark:bg-gray-800 dark:border-gray-700 overflow-hidden">
+                        <div class="py-1">
+                            <!-- テーマ設定 -->
+                            <div class="px-4 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider dark:text-gray-500">テーマ</div>
+                            <button onclick="setTheme('light')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 dark:text-gray-200 dark:hover:bg-gray-700">
+                                <i class="fa-solid fa-sun w-4 text-center"></i> ライト
+                            </button>
+                            <button onclick="setTheme('dark')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 dark:text-gray-200 dark:hover:bg-gray-700">
+                                <i class="fa-solid fa-moon w-4 text-center"></i> ダーク
+                            </button>
+                            
+                            <hr class="my-1 border-gray-200 dark:border-gray-700">
+                            
+                            <!-- デモデータ -->
+                            <div class="px-4 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-wider dark:text-gray-500">デモデータ</div>
+                            <button onclick="insertSampleText(); toggleSettingsMenu();" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 dark:text-gray-200 dark:hover:bg-gray-700">
+                                <i class="fa-solid fa-file-import w-4 text-center"></i> 読み込み
+                            </button>
+                            <button onclick="clearDemoData(); toggleSettingsMenu();" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 dark:text-gray-200 dark:hover:bg-gray-700">
+                                <i class="fa-solid fa-trash-can w-4 text-center"></i> クリア
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインワークスペース -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden max-w-screen-2xl w-full mx-auto">
+        
+        <!-- 左パネル：入力エリア -->
+        <section class="w-full md:w-1/3 lg:w-1/4 bg-white border-r border-gray-200 flex flex-col h-full shrink-0 z-0 shadow-[4px_0_24px_rgba(0,0,0,0.02)] relative dark:bg-gray-800 dark:border-gray-700">
+            <div class="p-5 border-b border-gray-100 bg-gray-50/50 dark:border-gray-700 dark:bg-gray-800/50">
+                <h2 class="text-sm font-bold text-gray-700 flex items-center gap-2 dark:text-gray-200">
+                    <i class="fa-solid fa-keyboard text-gray-400 dark:text-gray-500"></i> 面接データ入力
+                </h2>
+            </div>
+            
+            <div class="p-5 flex-1 overflow-y-auto space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1 dark:text-gray-300">候補者名 <span class="text-red-500">*</span></label>
+                    <input type="text" id="candidateName" placeholder="例：田中 一郎" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400" value="田中 一郎">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1 dark:text-gray-300">所属（大学・専攻など）</label>
+                    <input type="text" id="candidateInfo" placeholder="例：〇〇大学大学院 生化学専攻" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400" value="〇〇大学大学院 生化学専攻">
+                </div>
+                <div class="flex-1 flex flex-col min-h-[300px]">
+                    <label class="block text-xs font-bold text-gray-600 mb-1 flex justify-between items-center dark:text-gray-300">
+                        <span>面接文字起こしテキスト <span class="text-red-500">*</span></span>
+                    </label>
+                    <textarea id="transcriptText" placeholder="Zoomなどの文字起こしテキストをここに貼り付けてください..." class="w-full flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 resize-none dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"></textarea>
+                </div>
+            </div>
+
+            <div class="p-5 border-t border-gray-200 bg-white dark:bg-gray-800 dark:border-gray-700">
+                <button id="analyzeBtn" onclick="runAnalysis()" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AIで分析を実行
+                </button>
+                <p class="text-xs text-gray-400 text-center mt-2 dark:text-gray-500">Gemini 2.5 Flash モデルを使用</p>
+            </div>
+        </section>
+
+        <!-- 右パネル：出力・プレビューエリア -->
+        <section class="w-full md:w-2/3 lg:w-3/4 bg-[#f0fdfa] flex-1 h-full overflow-y-auto relative dark:bg-gray-900">
+            
+            <!-- 初期状態の表示 -->
+            <div id="initialState" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 dark:text-gray-500">
+                <i class="fa-solid fa-file-invoice text-6xl mb-4 text-gray-300 dark:text-gray-600"></i>
+                <p class="text-lg font-medium text-gray-500 dark:text-gray-400">左側のフォームに入力して分析を実行してください</p>
+                <p class="text-sm mt-2">AIが文字起こしを解析し、評価レポートを自動生成します</p>
+            </div>
+
+            <!-- ローディング表示 -->
+            <div id="loadingState" class="absolute inset-0 flex flex-col items-center justify-center bg-[#f0fdfa]/80 backdrop-blur-sm z-20 hidden dark:bg-gray-900/80">
+                <div class="loader mb-4"></div>
+                <p class="text-lg font-bold text-sky-700 animate-pulse dark:text-sky-400">AIが面接内容を分析中...</p>
+                <p class="text-sm text-gray-500 mt-2 dark:text-gray-400">製薬業の基準に照らし合わせて評価を構造化しています</p>
+            </div>
+
+            <!-- エラー表示 -->
+            <div id="errorState" class="absolute inset-0 flex flex-col items-center justify-center bg-white z-20 hidden dark:bg-gray-900">
+                <div class="bg-red-50 text-red-600 p-6 rounded-xl border border-red-200 max-w-md text-center dark:bg-red-900/20 dark:border-red-800 dark:text-red-400">
+                    <i class="fa-solid fa-triangle-exclamation text-4xl mb-3"></i>
+                    <h3 class="text-lg font-bold mb-2">エラーが発生しました</h3>
+                    <p id="errorMessage" class="text-sm">分析処理中に問題が発生しました。時間をおいて再度お試しください。</p>
+                    <button onclick="hideError()" class="mt-4 bg-white border border-red-300 hover:bg-red-50 text-red-600 px-4 py-2 rounded-md text-sm transition-colors dark:bg-transparent dark:border-red-500 dark:hover:bg-red-900/30">閉じる</button>
+                </div>
+            </div>
+
+            <!-- レポート表示エリア (最初は非表示) -->
+            <div id="reportContainer" class="p-6 lg:p-10 hidden max-w-5xl mx-auto">
+                
+                <!-- アクションバー -->
+                <div class="flex justify-end gap-3 mb-4 print:hidden">
+                    <button onclick="printReport()" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md text-sm transition-colors shadow-sm flex items-center gap-2 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">
+                        <i class="fa-solid fa-print text-gray-500 dark:text-gray-400"></i> 印刷
+                    </button>
+                    <button id="downloadPdfBtn" onclick="downloadPDF()" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-md text-sm transition-colors shadow-sm flex items-center gap-2">
+                        <i class="fa-solid fa-file-pdf"></i> PDFダウンロード
+                    </button>
+                </div>
+
+                <!-- 印刷対象エリア -->
+                <div id="printArea" class="bg-transparent print:bg-white print:text-black">
+                    <!-- 候補者ヘッダー -->
+                    <div class="bg-white rounded-xl shadow-sm p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center border-t-4 border-sky-600 dark:bg-gray-800 dark:border-t-sky-500 print:bg-white print:border-t-sky-600">
+                        <div>
+                            <p class="text-sm text-gray-500 font-semibold mb-1 dark:text-gray-400 print:text-gray-500">2026年度 新卒採用（研究開発職）</p>
+                            <h2 class="text-3xl font-bold text-gray-800 dark:text-white print:text-gray-800"><span id="outName">田中 一郎</span> <span class="text-lg font-normal text-gray-500 ml-2 dark:text-gray-400 print:text-gray-500">様</span></h2>
+                            <p class="text-sm text-gray-600 mt-2 dark:text-gray-300 print:text-gray-600"><i class="fa-solid fa-graduation-cap mr-1 text-gray-400"></i> <span id="outInfo">〇〇大学大学院 生化学専攻</span></p>
+                        </div>
+                        <div class="mt-4 md:mt-0 text-right">
+                            <div class="inline-block bg-sky-50 border border-sky-200 rounded-lg px-6 py-3 text-center min-w-[140px] dark:bg-sky-900/30 dark:border-sky-800 print:bg-sky-50 print:border-sky-200">
+                                <p class="text-xs text-sky-700 font-bold mb-1 dark:text-sky-300 print:text-sky-700">AI総合評価</p>
+                                <p class="text-2xl font-black text-sky-600 dark:text-sky-400 print:text-sky-600"><span id="outEval">A</span> <span class="text-sm font-normal text-gray-700 dark:text-gray-300 print:text-gray-700" id="outEvalText">（強く推薦）</span></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        
+                        <!-- 左カラム（議事録・コメント） -->
+                        <div class="lg:col-span-2 space-y-6">
+                            
+                            <!-- 1. 議事録サマリー -->
+                            <section class="bg-white rounded-xl shadow-sm p-6 dark:bg-gray-800 print:bg-white">
+                                <h3 class="text-lg font-bold text-gray-800 mb-4 section-title dark:text-white print:text-gray-800">1. 議事録サマリー</h3>
+                                <div id="outSummaries" class="space-y-4">
+                                    <!-- JSで動的に追加 -->
+                                </div>
+                            </section>
+
+                            <!-- 4. 総務・判定コメント -->
+                            <section class="bg-white rounded-xl shadow-sm p-6 border-l-4 border-amber-400 dark:bg-gray-800 dark:border-amber-500 print:bg-white">
+                                <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2 dark:text-white print:text-gray-800">
+                                    <i class="fa-solid fa-robot text-amber-500"></i> 4. AIアシスタント判定コメント
+                                </h3>
+                                <p id="outComment" class="text-sm leading-relaxed mb-4 text-gray-700 dark:text-gray-300 print:text-gray-700"></p>
+                                <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg text-sm text-amber-900 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200 print:bg-amber-50 print:border-amber-200 print:text-amber-900">
+                                    <strong class="flex items-center gap-2 mb-1"><i class="fa-solid fa-thumbtack text-amber-600 dark:text-amber-400"></i> ネクストアクション提案：</strong>
+                                    <span id="outNextAction" class="block mt-1"></span>
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- 右カラム（チャート・詳細評価） -->
+                        <div class="lg:col-span-1 space-y-6">
+                            
+                            <!-- レーダーチャート -->
+                            <section class="bg-white rounded-xl shadow-sm p-6 flex flex-col items-center justify-center dark:bg-gray-800 print:bg-white">
+                                <h3 class="text-lg font-bold text-gray-800 mb-4 section-title self-start w-full dark:text-white print:text-gray-800">採用指標バランス</h3>
+                                <div class="w-full max-w-[280px] aspect-square relative bg-white rounded-full dark:bg-gray-800 print:bg-white">
+                                    <canvas id="radarChart"></canvas>
+                                </div>
+                            </section>
+
+                            <!-- 2. 採用指標分析 -->
+                            <section class="bg-white rounded-xl shadow-sm p-6 dark:bg-gray-800 print:bg-white">
+                                <h3 class="text-lg font-bold text-gray-800 mb-4 section-title dark:text-white print:text-gray-800">2. 評価スコア詳細</h3>
+                                <div class="space-y-5" id="outScoresList">
+                                    <!-- JSで動的に追加 -->
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // APIキー設定（環境から注入される想定）
+        const apiKey = "";
+        let radarChartInstance = null;
+
+        // --- 設定メニュー・使い方モーダル制御 ---
+        function toggleSettingsMenu() {
+            const menu = document.getElementById('settingsMenu');
+            menu.classList.toggle('hidden');
+        }
+
+        // メニュー外クリックで閉じる
+        document.addEventListener('click', function(event) {
+            const menu = document.getElementById('settingsMenu');
+            const gearBtn = event.target.closest('button[onclick="toggleSettingsMenu()"]');
+            if (!gearBtn && !menu.classList.contains('hidden') && !menu.contains(event.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        function openHelpModal() {
+            document.getElementById('helpModal').classList.remove('hidden');
+        }
+
+        function closeHelpModal() {
+            document.getElementById('helpModal').classList.add('hidden');
+        }
+
+        function setTheme(theme) {
+            if (theme === 'dark') {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+            toggleSettingsMenu();
+            // チャート再描画のためデータがあれば更新（文字色がかわるため）
+            if (radarChartInstance) {
+                radarChartInstance.update();
+            }
+        }
+
+        function clearDemoData() {
+            document.getElementById('candidateName').value = '';
+            document.getElementById('candidateInfo').value = '';
+            document.getElementById('transcriptText').value = '';
+            setUIState('initial');
+        }
+
+
+        // --- UI制御 ---
+        function setUIState(state) {
+            document.getElementById('initialState').classList.add('hidden');
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('reportContainer').classList.add('hidden');
+            document.getElementById('analyzeBtn').disabled = false;
+            document.getElementById('analyzeBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+
+            if (state === 'initial') {
+                document.getElementById('initialState').classList.remove('hidden');
+            } else if (state === 'loading') {
+                document.getElementById('loadingState').classList.remove('hidden');
+                document.getElementById('analyzeBtn').disabled = true;
+                document.getElementById('analyzeBtn').classList.add('opacity-50', 'cursor-not-allowed');
+            } else if (state === 'result') {
+                document.getElementById('reportContainer').classList.remove('hidden');
+            }
+        }
+
+        function showError(msg) {
+            document.getElementById('errorMessage').innerText = msg;
+            document.getElementById('errorState').classList.remove('hidden');
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('analyzeBtn').disabled = false;
+            document.getElementById('analyzeBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        function hideError() {
+            document.getElementById('errorState').classList.add('hidden');
+            if(document.getElementById('reportContainer').classList.contains('hidden')) {
+                setUIState('initial');
+            }
+        }
+
+        function insertSampleText() {
+            const sample = `面接官：本日はよろしくお願いします。まずは簡単な自己紹介と、当社の志望動機を教えてください。
+候補者：はい、〇〇大学大学院生化学専攻の田中と申します。本日はよろしくお願いいたします。私が御社を志望した理由は、幼少期に祖父を病気で亡くした経験から、新薬の力を強く実感したためです。御社の「生命の輝きを創り出す」という理念と、2030年ビジョンで掲げられている「革新的な創薬への挑戦」に深く共感しました。品質と信頼を第一とする御社の環境で、大学院で培った生化学の知見を活かしたいと考えています。
+面接官：なるほど、ありがとうございます。では、学生時代に最も注力したことを教えていただけますか？
+候補者：えーと、はい。大学院でのタンパク質構造解析の共同研究です。実は、最初の半年間は全く結果が出ない時期がありました。あの、その際に、自分たちの中だけで悩むのではなく、自ら他大学の専門の教授にアポイントを取りまして、助言を求めに行きました。そして、学んだことをチームに持ち帰り、週次の進捗共有ミーティングを私から提案して主導しました。これによりチーム内の連携が強化され、最終的には学会発表レベルの成果を出すことができました。
+面接官：自ら外部にアプローチしたのは素晴らしいですね。最後に、製薬業に携わる上で、どのような意識を持つべきだとお考えですか？
+候補者：はい、最も重要なのは「誠実さ」だと考えています。私は日々の実験データの記録において、どんな些細な異常値も正確に残すことを徹底しています。絶対に改ざんや、自分に都合の良い解釈はしません。私たちが扱うデータは最終的に患者様の命に直結するという、強い責任感を持たなければならないと考えています。`;
+            document.getElementById('candidateName').value = "田中 一郎";
+            document.getElementById('candidateInfo').value = "〇〇大学大学院 生化学専攻";
+            document.getElementById('transcriptText').value = sample;
+        }
+
+        function printReport() {
+            window.print();
+        }
+
+        // --- PDFダウンロード処理 ---
+        async function downloadPDF() {
+            const btn = document.getElementById('downloadPdfBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> PDF生成中...';
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            // ダークモードの場合は、PDFがきれいに見えるように一時的にライトモードにする
+            const isDark = document.documentElement.classList.contains('dark');
+            if (isDark) {
+                document.documentElement.classList.remove('dark');
+                if (radarChartInstance) radarChartInstance.update(); // チャート文字色更新
+                // 画面の描画反映を少し待つ
+                await new Promise(resolve => setTimeout(resolve, 300));
+            }
+
+            const element = document.getElementById('printArea');
+            const candidateName = document.getElementById('outName').innerText.trim() || '候補者';
+            
+            // PDF出力の設定
+            const opt = {
+                margin:       10,
+                filename:     `面接評価レポート_${candidateName}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            try {
+                // html2pdfライブラリでPDFを生成しダウンロード
+                await html2pdf().set(opt).from(element).save();
+            } catch (err) {
+                console.error('PDF生成エラー:', err);
+                alert('PDFの生成に失敗しました。');
+            } finally {
+                // 処理が終わったら元の状態（ダークモードなど）に戻す
+                if (isDark) {
+                    document.documentElement.classList.add('dark');
+                    if (radarChartInstance) radarChartInstance.update();
+                }
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // --- メイン処理 ---
+        async function runAnalysis() {
+            const name = document.getElementById('candidateName').value.trim();
+            const info = document.getElementById('candidateInfo').value.trim();
+            const transcript = document.getElementById('transcriptText').value.trim();
+
+            if (!transcript) {
+                alert("面接の文字起こしテキストを入力してください。");
+                return;
+            }
+
+            setUIState('loading');
+
+            try {
+                const analysisData = await fetchAnalysisFromGemini(transcript);
+                renderReport(name, info, analysisData);
+                setUIState('result');
+            } catch (error) {
+                console.error(error);
+                // エラーの詳細な内容を画面に表示するように変更
+                showError("分析に失敗しました。時間をおいて再度お試しください。\n\n詳細: " + error.message);
+            }
+        }
+
+        // --- API通信 (Exponential Backoff実装) ---
+        async function fetchAnalysisFromGemini(transcript) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const prompt = `
+あなたは光製薬株式会社の「総務・採用分析アシスタント」です。
+以下の面接の文字起こしテキストを分析し、指定されたJSONスキーマに従って評価レポートのデータを出力してください。
+製薬メーカーとして「品質と信頼への誠実さ」を最も重視して評価を行ってください。
+フィラー（えー、あの等）は除去し、簡潔でプロフェッショナルな文章に要約してください。
+
+【面接文字起こしテキスト】
+${transcript}
+`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            evaluation: { type: "STRING", description: "AI総合評価のアルファベット(A, B, C, D等)" },
+                            evaluationText: { type: "STRING", description: "評価の短い補足(例: 強く推薦、要検討など)" },
+                            summaries: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        question: { type: "STRING", description: "質問内容の要約" },
+                                        answer: { type: "STRING", description: "回答の要約" }
+                                    }
+                                }
+                            },
+                            scores: {
+                                type: "OBJECT",
+                                properties: {
+                                    proactiveness: { type: "INTEGER", description: "積極性のスコア(1-5)" },
+                                    proactivenessReason: { type: "STRING", description: "積極性スコアの根拠" },
+                                    sincerity: { type: "INTEGER", description: "誠実さのスコア(1-5)" },
+                                    sincerityReason: { type: "STRING", description: "誠実さスコアの根拠" },
+                                    communication: { type: "INTEGER", description: "コミュニケーションのスコア(1-5)" },
+                                    communicationReason: { type: "STRING", description: "コミュニケーションスコアの根拠" },
+                                    empathy: { type: "INTEGER", description: "企業理念共感のスコア(1-5)" },
+                                    empathyReason: { type: "STRING", description: "企業理念共感スコアの根拠" },
+                                    expertise: { type: "INTEGER", description: "専門性のスコア(1-5)" },
+                                    expertiseReason: { type: "STRING", description: "専門性スコアの根拠" }
+                                },
+                                required: ["proactiveness", "proactivenessReason", "sincerity", "sincerityReason", "communication", "communicationReason", "empathy", "empathyReason", "expertise", "expertiseReason"]
+                            },
+                            comment: { type: "STRING", description: "総務・判定コメント（AIによる総合評価と判断のヒント）" },
+                            nextAction: { type: "STRING", description: "ネクストアクションの提案" }
+                        },
+                        required: ["evaluation", "evaluationText", "summaries", "scores", "comment", "nextAction"]
+                    }
+                }
+            };
+
+            const maxRetries = 5;
+            const baseDelay = 1000;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        // HTTPエラーの場合、レスポンス内容を取得してエラーメッセージに含める
+                        const errorText = await response.text();
+                        let errorMsg = `HTTP error! status: ${response.status}`;
+                        try {
+                            const errObj = JSON.parse(errorText);
+                            if(errObj.error && errObj.error.message) errorMsg += `, ${errObj.error.message}`;
+                        } catch(e) {
+                            errorMsg += `, ${errorText}`;
+                        }
+                        throw new Error(errorMsg);
+                    }
+
+                    const result = await response.json();
+                    if (!result.candidates || result.candidates.length === 0) {
+                         throw new Error("No candidates in response");
+                    }
+                    
+                    let jsonString = result.candidates[0].content.parts[0].text;
+                    
+                    // AIがMarkdownのコードブロックを含めて返してしまった場合の対策（自動除去）
+                    jsonString = jsonString.replace(/^```json\n?/g, '').replace(/\n?```$/g, '').trim();
+                    
+                    return JSON.parse(jsonString);
+
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    const delay = baseDelay * Math.pow(2, i);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        // --- レンダリング処理 ---
+        function renderReport(name, info, data) {
+            // ヘッダー情報
+            document.getElementById('outName').innerText = name || "氏名未入力";
+            document.getElementById('outInfo').innerText = info || "所属情報なし";
+            document.getElementById('outEval').innerText = data.evaluation;
+            document.getElementById('outEvalText').innerText = `（${data.evaluationText}）`;
+
+            // 議事録サマリー生成
+            const summariesContainer = document.getElementById('outSummaries');
+            summariesContainer.innerHTML = '';
+            data.summaries.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'bg-gray-50 p-4 rounded-lg border border-gray-100 dark:bg-gray-700/50 dark:border-gray-600 print:bg-gray-50 print:border-gray-100';
+                div.innerHTML = `
+                    <h4 class="font-bold text-sky-700 text-sm mb-2 dark:text-sky-300 print:text-sky-700"><i class="fa-regular fa-comment-dots mr-1"></i> 質問${index + 1}：${item.question}</h4>
+                    <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 print:text-gray-700">${item.answer}</p>
+                `;
+                summariesContainer.appendChild(div);
+            });
+
+            // コメント生成
+            document.getElementById('outComment').innerHTML = data.comment;
+            document.getElementById('outNextAction').innerHTML = data.nextAction;
+
+            // 評価スコア詳細生成
+            const scoresObj = data.scores;
+            const scoreItems = [
+                { key: 'proactiveness', label: '積極性', reason: scoresObj.proactivenessReason, score: scoresObj.proactiveness },
+                { key: 'sincerity', label: '誠実さ', reason: scoresObj.sincerityReason, score: scoresObj.sincerity },
+                { key: 'communication', label: 'コミュニケーション', reason: scoresObj.communicationReason, score: scoresObj.communication },
+                { key: 'empathy', label: '企業理念共感', reason: scoresObj.empathyReason, score: scoresObj.empathy },
+                { key: 'expertise', label: '専門性', reason: scoresObj.expertiseReason, score: scoresObj.expertise }
+            ];
+
+            const scoresListContainer = document.getElementById('outScoresList');
+            scoresListContainer.innerHTML = '';
+            
+            scoreItems.forEach(item => {
+                const widthPercent = (item.score / 5) * 100;
+                // スコアによる色の変更 (4以上は青、3は緑、2以下は黄色/赤など。今回はシンプルにテーマカラー)
+                const barColor = 'bg-sky-500'; 
+                
+                const div = document.createElement('div');
+                div.innerHTML = `
+                    <div class="flex justify-between items-end mb-1">
+                        <span class="font-bold text-sm text-gray-700 dark:text-gray-300 print:text-gray-700">${item.label}</span>
+                        <span class="font-bold text-sky-600 dark:text-sky-400 print:text-sky-600">${item.score.toFixed(1)}</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2 mb-1 overflow-hidden dark:bg-gray-700 print:bg-gray-200">
+                        <div class="${barColor} h-2 rounded-full transition-all duration-1000" style="width: 0%" data-target-width="${widthPercent}%"></div>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1 leading-snug dark:text-gray-400 print:text-gray-500">${item.reason}</p>
+                `;
+                scoresListContainer.appendChild(div);
+
+                // アニメーション用に少し遅れて幅を適用
+                setTimeout(() => {
+                    const bar = div.querySelector('.bg-sky-500');
+                    if(bar) bar.style.width = bar.getAttribute('data-target-width');
+                }, 100);
+            });
+
+            // レーダーチャートの描画
+            drawRadarChart([
+                scoresObj.proactiveness,
+                scoresObj.sincerity,
+                scoresObj.communication,
+                scoresObj.empathy,
+                scoresObj.expertise
+            ]);
+        }
+
+        function drawRadarChart(dataArray) {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            
+            if (radarChartInstance) {
+                radarChartInstance.destroy();
+            }
+
+            const data = {
+                labels: ['積極性', '誠実さ', '対話力', '理念共感', '専門性'],
+                datasets: [{
+                    label: '評価スコア',
+                    data: dataArray,
+                    backgroundColor: 'rgba(2, 132, 199, 0.25)', 
+                    borderColor: 'rgba(2, 132, 199, 0.9)',
+                    pointBackgroundColor: 'rgba(2, 132, 199, 1)',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: 'rgba(2, 132, 199, 1)',
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }]
+            };
+
+            const config = {
+                type: 'radar',
+                data: data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(0,0,0,0.8)',
+                            padding: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    return ' ' + context.dataset.label + ': ' + context.raw + ' / 5';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(156, 163, 175, 0.3)' }, // gray-400/30
+                            grid: { color: 'rgba(156, 163, 175, 0.3)' },
+                            pointLabels: {
+                                font: { size: 11, weight: 'bold' },
+                                color: function() {
+                                    return document.documentElement.classList.contains('dark') ? '#d1d5db' : '#4b5563'; // gray-300 or gray-600
+                                }
+                            },
+                            ticks: {
+                                beginAtZero: true,
+                                min: 0,
+                                max: 5,
+                                stepSize: 1,
+                                display: false
+                            }
+                        }
+                    },
+                    animation: {
+                        duration: 1500,
+                        easing: 'easeOutQuart'
+                    }
+                }
+            };
+
+            radarChartInstance = new Chart(ctx, config);
+        }
+    </script>
+</body>
+</html>
