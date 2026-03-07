@@ -551,18 +551,16 @@
         async function fetchAnalysisFromGemini(transcript) {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
             
-            const prompt = `
-あなたは光製薬株式会社の「総務・採用分析アシスタント」です。
+            const systemPrompt = `あなたは光製薬株式会社の「総務・採用分析アシスタント」です。
 以下の面接の文字起こしテキストを分析し、指定されたJSONスキーマに従って評価レポートのデータを出力してください。
 製薬メーカーとして「品質と信頼への誠実さ」を最も重視して評価を行ってください。
-フィラー（えー、あの等）は除去し、簡潔でプロフェッショナルな文章に要約してください。
+フィラー（えー、あの等）は除去し、簡潔でプロフェッショナルな文章に要約してください。`;
 
-【面接文字起こしテキスト】
-${transcript}
-`;
+            const userQuery = `【面接文字起こしテキスト】\n${transcript}`;
 
             const payload = {
-                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ parts: [{ text: userQuery }] }],
                 generationConfig: {
                     responseMimeType: "application/json",
                     responseSchema: {
@@ -616,6 +614,9 @@ ${transcript}
                     });
 
                     if (!response.ok) {
+                        if (response.status === 401) {
+                            throw new Error("認証エラー(401): APIキーが無効であるか、プレビュー環境のセッションが切れている可能性があります。画面をリロードして再度お試しください。");
+                        }
                         // HTTPエラーの場合、レスポンス内容を取得してエラーメッセージに含める
                         const errorText = await response.text();
                         let errorMsg = `HTTP error! status: ${response.status}`;
