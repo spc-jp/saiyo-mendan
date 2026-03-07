@@ -311,8 +311,8 @@
     </main>
 
     <script>
-        // APIキー設定（環境から注入される想定）
-        const apiKey = "";
+        // CloudflareワーカーのURL（デプロイ後に書き換えてください）
+        const WORKER_URL = "https://YOUR_WORKER_NAME.YOUR_SUBDOMAIN.workers.dev";
         let radarChartInstance = null;
 
         // --- 設定メニュー・使い方モーダル制御 ---
@@ -537,7 +537,7 @@
             setUIState('loading');
 
             try {
-                const analysisData = await fetchAnalysisFromGemini(transcript);
+                const analysisData = await fetchAnalysisFromClaude(transcript);
                 renderReport(name, info, analysisData);
                 setUIState('result');
             } catch (error) {
@@ -547,82 +547,29 @@
             }
         }
 
-        // --- API通信 (Exponential Backoff実装) ---
-        async function fetchAnalysisFromGemini(transcript) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
-            
-            const systemPrompt = `あなたは光製薬株式会社の「総務・採用分析アシスタント」です。
-以下の面接の文字起こしテキストを分析し、指定されたJSONスキーマに従って評価レポートのデータを出力してください。
-製薬メーカーとして「品質と信頼への誠実さ」を最も重視して評価を行ってください。
-フィラー（えー、あの等）は除去し、簡潔でプロフェッショナルな文章に要約してください。`;
+        // --- API通信 Claude版 (Exponential Backoff実装) ---
+        async function fetchAnalysisFromClaude(transcript) {
 
-            const userQuery = `【面接文字起こしテキスト】\n${transcript}`;
-
-            const payload = {
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                contents: [{ parts: [{ text: userQuery }] }],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            evaluation: { type: "STRING", description: "総合評価のアルファベット(A, B, C, D等)" },
-                            evaluationText: { type: "STRING", description: "評価の短い補足(例: 強く推薦、要検討など)" },
-                            summaries: {
-                                type: "ARRAY",
-                                items: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        question: { type: "STRING", description: "質問内容の要約" },
-                                        answer: { type: "STRING", description: "回答の要約" }
-                                    }
-                                }
-                            },
-                            scores: {
-                                type: "OBJECT",
-                                properties: {
-                                    proactiveness: { type: "INTEGER", description: "積極性のスコア(1-5)" },
-                                    proactivenessReason: { type: "STRING", description: "積極性スコアの根拠" },
-                                    sincerity: { type: "INTEGER", description: "誠実さのスコア(1-5)" },
-                                    sincerityReason: { type: "STRING", description: "誠実さスコアの根拠" },
-                                    communication: { type: "INTEGER", description: "コミュニケーションのスコア(1-5)" },
-                                    communicationReason: { type: "STRING", description: "コミュニケーションスコアの根拠" },
-                                    empathy: { type: "INTEGER", description: "企業理念共感のスコア(1-5)" },
-                                    empathyReason: { type: "STRING", description: "企業理念共感スコアの根拠" },
-                                    expertise: { type: "INTEGER", description: "専門性のスコア(1-5)" },
-                                    expertiseReason: { type: "STRING", description: "専門性スコアの根拠" }
-                                },
-                                required: ["proactiveness", "proactivenessReason", "sincerity", "sincerityReason", "communication", "communicationReason", "empathy", "empathyReason", "expertise", "expertiseReason"]
-                            },
-                            comment: { type: "STRING", description: "総務・判定コメント（総合評価と判断のヒント）" },
-                            nextAction: { type: "STRING", description: "ネクストアクションの提案" }
-                        },
-                        required: ["evaluation", "evaluationText", "summaries", "scores", "comment", "nextAction"]
-                    }
-                }
-            };
-
-            const maxRetries = 5;
+            const maxRetries = 3;
             const baseDelay = 1000;
 
             for (let i = 0; i < maxRetries; i++) {
                 try {
-                    const response = await fetch(url, {
+                    const response = await fetch(WORKER_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
+                        body: JSON.stringify({ transcript })
                     });
 
                     if (!response.ok) {
                         if (response.status === 401) {
-                            throw new Error("認証エラー(401): APIキーが無効であるか、プレビュー環境のセッションが切れている可能性があります。画面をリロードして再度お試しください。");
+                            throw new Error("認証エラー(401): WorkerのAPIキー設定を確認してください。");
                         }
-                        // HTTPエラーの場合、レスポンス内容を取得してエラーメッセージに含める
                         const errorText = await response.text();
                         let errorMsg = `HTTP error! status: ${response.status}`;
                         try {
                             const errObj = JSON.parse(errorText);
-                            if(errObj.error && errObj.error.message) errorMsg += `, ${errObj.error.message}`;
+                            if (errObj.error) errorMsg += `, ${errObj.error}`;
                         } catch(e) {
                             errorMsg += `, ${errorText}`;
                         }
@@ -630,16 +577,13 @@
                     }
 
                     const result = await response.json();
-                    if (!result.candidates || result.candidates.length === 0) {
-                         throw new Error("No candidates in response");
+
+                    // Workerからエラーが返ってきた場合
+                    if (result.error) {
+                        throw new Error(result.error);
                     }
-                    
-                    let jsonString = result.candidates[0].content.parts[0].text;
-                    
-                    // AIがMarkdownのコードブロックを含めて返してしまった場合の対策（自動除去）
-                    jsonString = jsonString.replace(/^```json\n?/g, '').replace(/\n?```$/g, '').trim();
-                    
-                    return JSON.parse(jsonString);
+
+                    return result;
 
                 } catch (error) {
                     if (i === maxRetries - 1) throw error;
